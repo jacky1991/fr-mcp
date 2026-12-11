@@ -1,5 +1,4 @@
-# FineReport MCP（com.fr.plugin.frmcp）
-
+# FineReport MCP
 把 FineReport 服务端的报表模板安全地暴露为 [MCP](https://modelcontextprotocol.io)（Model Context Protocol）工具，供外部 AI 客户端（Claude / ChatGPT 桌面端、ZCode 等）调用。所有操作以调用者自身的平台身份执行——能访问哪些模板，与该用户在决策平台里的授权完全一致。
 
 ## 工具面
