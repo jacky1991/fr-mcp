@@ -1,0 +1,103 @@
+
+// MCP 数据服务插件（com.fr.plugin.frmcp）gradle 打包。
+// 自包含设计：FR 插件类加载器相互隔离，本插件代码不引用其他插件类。
+// 编译需指定本机 FineReport 安装目录（取其 lib 下的 FR 核心 jar 作 compileOnly 依赖）：
+//   ./gradlew :mcp:build -PmcpFrInstallDir=/path/to/FineReport11
+// 也可写入 ~/.gradle/gradle.properties 避免每次传参。
+// 属性名用 mcpFrInstallDir（不用 frInstallDir）：根工程 ext 也定义了 frInstallDir，
+// Gradle 属性沿父子链继承，hasProperty 在子工程恒真会吃到根的值——独立属性名彻底隔离。
+
+apply plugin: 'java'
+
+ext {
+    frInstallDir = project.findProperty('mcpFrInstallDir') ?: ''
+    frPublicLib = "${frInstallDir}/lib"
+    frReportLib = "${frInstallDir}/webapps/webroot/WEB-INF/lib"
+    frServerLib = "${frInstallDir}/server/lib"
+    pluginsHome = "${frInstallDir}/webapps/webroot/WEB-INF/plugins"
+
+    pluginInfo = getPluginInfo()
+    pluginJarBase = 'fr-plugin-frmcp'
+}
+
+group = 'com.fr.plugin'
+version = pluginInfo.version
+sourceCompatibility = '8'
+
+tasks.withType(JavaCompile) {
+    options.encoding = 'UTF-8'
+}
+
+sourceSets {
+    main {
+        java.srcDirs = ['src']
+        resources.srcDirs = ['src']
+        resources.exclude '**/*.java'
+        resources.exclude '**/.settings/**', '**/*.db', '**/*.g'
+    }
+}
+
+// 未指定 FineReport 安装目录时编译直接报错（依赖缺失无法编译）
+tasks.withType(JavaCompile) {
+    doFirst {
+        if (!frInstallDir) {
+            throw new GradleException('缺少 -PmcpFrInstallDir=/path/to/FineReport11（FineReport 安装目录）')
+        }
+    }
+}
+
+dependencies {
+    compileOnly fileTree(dir: frPublicLib, include: ['**/*.jar'])
+    compileOnly fileTree(dir: frReportLib, include: ['**/*.jar'])
+    compileOnly fileTree(dir: frServerLib, include: ['**/*.jar'])
+}
+
+task devDeploy(dependsOn: 'classes') {
+    group = 'fr-plugin'
+    description = "编译产物部署到 FineReport 插件目录 ${pluginsHome}/plugin-${pluginInfo.id}-${pluginInfo.version}"
+    doLast {
+        def target = file("${pluginsHome}/plugin-${pluginInfo.id}-${pluginInfo.version}")
+        project.delete(target)
+        project.copy {
+            from(sourceSets.main.output) { into 'classes' }
+            from(files('plugin.xml'))
+            into target
+        }
+        println "已部署 ${target}"
+    }
+}
+
+task pluginJar(type: Jar, dependsOn: 'classes') {
+    group = 'fr-plugin'
+    archiveBaseName = pluginJarBase
+    archiveVersion = pluginInfo.version
+    from sourceSets.main.output
+}
+
+task zip(type: Zip, dependsOn: 'pluginJar') {
+    group = 'fr-plugin'
+    description = "构建插件安装包 mcp/install/${pluginInfo.id}-${pluginInfo.version}.zip"
+    archiveBaseName = pluginInfo.id
+    archiveVersion = pluginInfo.version
+    destinationDirectory = file('install')
+    into("${pluginInfo.id}-${pluginInfo.version}") {
+        from(files('plugin.xml'))
+        from(file('LICENSE')) {
+            into 'licenses'
+        }
+        from(pluginJar) {
+            rename { "${pluginJarBase}-${pluginInfo.version}.jar" }
+        }
+    }
+}
+
+def getPluginInfo() {
+    def xmlFile = file('plugin.xml')
+    if (!xmlFile.exists()) {
+        return ['id': 'none', 'version': '1.0.0']
+    }
+    def plugin = new XmlParser().parse(xmlFile)
+    def version = plugin.version[0].text()
+    def id = plugin.id[0].text()
+    return ['id': id, 'version': version]
+}

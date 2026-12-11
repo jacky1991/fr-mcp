@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="UTF-8">
+<title>API 密钥控制台（MCP）</title>
+<style>
+  body { font: 13px/1.6 -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; color:#091E40;
+         max-width: 680px; margin: 40px auto; padding: 0 16px; }
+  h1 { font-size: 18px; } .sub { color: rgba(9,30,64,.5); margin-bottom: 18px; }
+  table { width: 100%; border-collapse: collapse; margin-top: 10px; }
+  th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid #eee; font-size: 12px; }
+  th { color: rgba(9,30,64,.66); }
+  .muted { color: rgba(9,30,64,.5); } .err { color: rgb(230,82,81); }
+  button { height: 26px; padding: 0 12px; border: 1px solid #3685F2; border-radius: 3px;
+           background:#fff; color:#3685F2; font-size:12px; cursor:pointer; }
+  button:hover { background:#3685F2; color:#fff; }
+  button.gray { border-color:#d0d0d0; color:#666; }
+  button.gray:hover { background:#d0d0d0; color:#333; }
+  .once { border:1px solid #f3c1c0; background:#fdf3f3; border-radius:4px; padding:10px 12px; margin-top:14px; }
+  .once textarea { width:100%; box-sizing:border-box; height:46px; margin-top:6px; resize:none;
+                   border:1px solid #d0d0d0; border-radius:3px; padding:4px 6px; font:12px Menlo,Consolas,monospace; }
+  .row-actions { display:flex; gap:8px; margin-top:14px; }
+  code { background:#f5f5f5; padding:1px 5px; border-radius:3px; font-size:12px; }
+</style>
+</head>
+<body>
+<h1>API 密钥控制台（MCP）</h1>
+<div class="sub">报表 MCP 数据服务的密钥自助管理。</div>
+
+<div class="row-actions">
+  <button id="create">生成新密钥</button>
+  <button id="refresh" class="gray">刷新</button>
+  <span id="msg"></span>
+</div>
+<div id="createFlow" class="row-actions" style="display:none">
+  <input id="keyName" type="text" placeholder="密钥名称（可选，便于识别用途）"
+         style="flex:1 1 auto; min-width:0; height:26px; border:none; border-bottom:1px solid #d0d0d0;
+                outline:none; padding:0 6px; font-size:12px; color:#091E40; background:transparent; box-sizing:border-box;">
+  <button id="createGo">生成</button>
+  <button id="createCancel" class="gray">取消</button>
+</div>
+
+<div id="once" class="once" style="display:none">
+  <b class="err">密钥仅完整显示一次，请立即复制保存：</b>
+  <textarea id="onceKey" readonly></textarea>
+  <div class="row-actions">
+    <button id="copyOnce">复制</button>
+    <button id="closeOnce" class="gray">已保存，返回列表</button>
+  </div>
+</div>
+
+<table id="tbl">
+  <thead><tr><th>名称</th><th>创建时间</th><th>hash</th><th>最后使用</th><th></th></tr></thead>
+  <tbody id="rows"></tbody>
+</table>
+
+<div class="sub" style="margin-top:18px">
+  MCP 客户端接入：在请求头 <code>X-API-Key</code> 中携带密钥明文即可调用报表数据服务。
+</div>
+
+<script>
+(function () {
+  function token() {
+    var m = document.cookie.match(/(?:^|;\s*)fine_auth_token=([^;]+)/);
+    return m ? m[1] : "";
+  }
+  function api(path, opts, done) {
+    opts = opts || {};
+    fetch("/webroot/decision/frmcp/keys" + (path || ""), {
+      method: opts.method || "GET",
+      credentials: "include",
+      headers: { "Authorization": "Bearer " + token(), "Content-Type": "application/json" },
+      body: opts.body ? JSON.stringify(opts.body) : undefined
+    }).then(function (r) {
+      // 过滤器对坏/缺 token 回 302→跟随得到登录页 HTML，res.json() 抛错——按未登录提示
+      var ct = (r.headers.get("content-type") || "");
+      if (!ct.includes("application/json")) {
+        throw new Error("not-logged-in");
+      }
+      return r.json();
+    }).then(function (j) { done((j && j.data) || {}); })
+      .catch(function (e) {
+        done(e && e.message === "not-logged-in"
+          ? { ok: false, message: "尚未登录或登录已过期，请先登录决策平台后刷新本页。" }
+          : { ok: false, message: "请求失败，请重试" });
+      });
+  }
+  function fmt(ms) {
+    if (!ms) return "—";
+    var d = new Date(ms), p = function (n) { return n < 10 ? "0" + n : "" + n; };
+    return d.getFullYear() + "-" + p(d.getMonth() + 1) + "-" + p(d.getDate()) +
+      " " + p(d.getHours()) + ":" + p(d.getMinutes());
+  }
+  function msg(text, isErr) {
+    var el = document.getElementById("msg");
+    el.textContent = text || "";
+    el.className = isErr ? "err" : "muted";
+  }
+  function copyText(text, done) {
+    if (navigator.clipboard && navigator.clipboard.writeText && window.isSecureContext) {
+      navigator.clipboard.writeText(text).then(function () { done(true); }, function () { done(fb()); });
+    } else { done(fb()); }
+    function fb() {
+      var ta = document.createElement("textarea");
+      ta.value = text; ta.style.position = "fixed"; ta.style.opacity = "0";
+      document.body.appendChild(ta); ta.select();
+      var ok = false;
+      try { ok = document.execCommand("copy"); } catch (e) {}
+      document.body.removeChild(ta);
+      return ok;
+    }
+  }
+  function render(data) {
+    var tbody = document.getElementById("rows");
+    tbody.innerHTML = "";
+    if (data && data.ok === false) {
+      msg(data.message || "加载失败", true);
+      return;
+    }
+    var keys = data.keys || [];
+    if (!keys.length) {
+      var tr = document.createElement("tr");
+      tr.innerHTML = '<td colspan="5" class="muted">还没有密钥，点击「生成新密钥」创建一把。</td>';
+      tbody.appendChild(tr);
+      return;
+    }
+    keys.forEach(function (k) {
+      var tr = document.createElement("tr");
+      var td1 = document.createElement("td"); td1.textContent = k.name || "API Key"; td1.style.fontWeight = "700";
+      var td2 = document.createElement("td"); td2.className = "muted"; td2.textContent = fmt(k.created);
+      var td3 = document.createElement("td"); td3.className = "muted"; td3.textContent = String(k.hash || "").slice(0, 8) + "…";
+      td3.title = k.hash || "";
+      var td4 = document.createElement("td"); td4.className = "muted"; td4.textContent = fmt(k.lastUsed);
+      var td5 = document.createElement("td");
+      var del = document.createElement("button"); del.className = "gray"; del.textContent = "删除";
+      del.addEventListener("click", function () {
+        if (!window.confirm("确定删除密钥「" + (k.name || "API Key") + "」？删除后立即失效。")) return;
+        api("/delete", { method: "POST", body: { hash: k.hash } }, function (res) {
+          if (res && res.ok) { msg("已删除"); load(); } else { msg((res && res.message) || "删除失败", true); }
+        });
+      });
+      td5.appendChild(del);
+      tr.appendChild(td1); tr.appendChild(td2); tr.appendChild(td3); tr.appendChild(td4); tr.appendChild(td5);
+      tbody.appendChild(tr);
+    });
+  }
+  function load() { api("", null, render); }
+
+  document.getElementById("refresh").addEventListener("click", function () { msg(""); load(); });
+  // 生成走内联命名输入（不用 window.prompt：部分嵌入式浏览器会静默吞掉）
+  var createBtn = document.getElementById("create");
+  createBtn.addEventListener("click", function () {
+    msg("");
+    document.getElementById("createFlow").style.display = "";
+    createBtn.style.display = "none";
+    document.getElementById("keyName").focus();
+  });
+  document.getElementById("createCancel").addEventListener("click", function () {
+    document.getElementById("createFlow").style.display = "none";
+    document.getElementById("keyName").value = "";
+    createBtn.style.display = "";
+  });
+  document.getElementById("createGo").addEventListener("click", doCreate);
+  document.getElementById("keyName").addEventListener("keydown", function (e) {
+    if (e.key === "Enter") { doCreate(); }
+  });
+  function doCreate() {
+    var name = document.getElementById("keyName").value.trim();
+    api("", { method: "POST", body: { name: name } }, function (data) {
+      if (data && data.ok) {
+        document.getElementById("createFlow").style.display = "none";
+        document.getElementById("keyName").value = "";
+        createBtn.style.display = "";
+        document.getElementById("once").style.display = "";
+        document.getElementById("onceKey").value = data.key || "";
+        msg("");
+        load();
+      } else {
+        msg((data && data.message) || "生成失败", true);
+      }
+    });
+  }
+  document.getElementById("copyOnce").addEventListener("click", function () {
+    copyText(document.getElementById("onceKey").value, function (ok) {
+      msg(ok ? "已复制到剪贴板" : "复制失败，请手动选择复制", !ok);
+    });
+  });
+  document.getElementById("closeOnce").addEventListener("click", function () {
+    document.getElementById("once").style.display = "none";
+    load();
+  });
+
+  load();
+})();
+</script>
+</body>
+</html>

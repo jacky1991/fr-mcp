@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<plugin>
+    <id>com.fr.plugin.frmcp</id>
+    <name><![CDATA[FineReport MCP]]></name>
+    <active>yes</active>
+    <version>1.2.0</version>
+    <env-version>11.0</env-version>
+    <jartime>2026.11.10</jartime>
+    <vendor>canvasjoe</vendor>
+    <description><![CDATA[把报表模板安全地暴露为 MCP 工具，AI 客户端按用户自身权限列出模板、查询参数并获取报表与数据集数据。]]></description>
+    <change-notes><![CDATA[
+    <p>1.2.0 新增数据集工具：列出模板数据集、查询数据集字段、按参数执行数据集并返回数据；全部工具的访问权限与平台授权保持一致</p>
+    <p>1.1.0 新增长期 API 密钥：账号设置页自助生成（X-API-Key 接入），并提供密钥管理页</p>
+    <p>1.0.0 首个版本：MCP 服务端点，提供模板清单、模板参数、模板执行三个工具</p>
+    ]]></change-notes>
+    <main-package>com.fr.plugin</main-package>
+    <function-recorder class="com.fr.plugin.frmcp.McpFunctionRecorder"/>
+    <extra-core>
+        <WebService class="com.fr.plugin.frmcp.McpWebService"/>
+        <WebService class="com.fr.plugin.frmcp.McpKeysConsoleService"/>
+    </extra-core>
+    <extra-decision>
+        <ControllerRegisterProvider class="com.fr.plugin.frmcp.McpControllerRegister"/>
+        <ComposeWebResourceProvider class="com.fr.plugin.frmcp.McpKeysPanelResource"/>
+    </extra-decision>
+</plugin>
