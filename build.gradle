@@ -76,7 +76,7 @@ task pluginJar(type: Jar, dependsOn: 'classes') {
 
 task zip(type: Zip, dependsOn: 'pluginJar') {
     group = 'fr-plugin'
-    description = "构建插件安装包 mcp/install/${pluginInfo.id}-${pluginInfo.version}.zip"
+    description = "构建插件安装包 install/${pluginInfo.id}-${pluginInfo.version}.zip"
     archiveBaseName = pluginInfo.id
     archiveVersion = pluginInfo.version
     destinationDirectory = file('install')

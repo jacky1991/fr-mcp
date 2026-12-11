@@ -5,7 +5,7 @@
     <active>yes</active>
     <version>1.2.0</version>
     <env-version>11.0</env-version>
-    <jartime>2026.11.10</jartime>
+    <jartime>2021-11-02</jartime>
     <vendor>canvasjoe</vendor>
     <description><![CDATA[把报表模板安全地暴露为 MCP 工具，AI 客户端按用户自身权限列出模板、查询参数并获取报表与数据集数据。]]></description>
     <change-notes><![CDATA[

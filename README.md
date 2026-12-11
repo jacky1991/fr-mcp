@@ -57,9 +57,9 @@
 依赖本机 FineReport 11 环境的 jar 作编译期依赖（不随源码分发）：
 
 ```bash
-./gradlew :mcp:build -PmcpFrInstallDir=/path/to/FineReport11   # 编译（路径也可写入 ~/.gradle/gradle.properties）
-./gradlew :mcp:devDeploy -PmcpFrInstallDir=/path/to/FineReport11  # 部署到该环境的插件目录
-./gradlew :mcp:zip -PmcpFrInstallDir=/path/to/FineReport11        # 产物 mcp/install/com.fr.plugin.frmcp-<版本>.zip
+gradle build -PmcpFrInstallDir=/path/to/FineReport11       # 编译（路径也可写入 ~/.gradle/gradle.properties）
+gradle devDeploy -PmcpFrInstallDir=/path/to/FineReport11   # 部署到该环境的插件目录
+gradle zip -PmcpFrInstallDir=/path/to/FineReport11         # 产物 install/com.fr.plugin.frmcp-<版本>.zip
 ```
 
 Java 改动需重启 FineReport 服务生效。安装包也可在 FineReport 管理系统「插件管理」中直接安装。
